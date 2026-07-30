@@ -319,62 +319,40 @@ fn migration_customized_fizz_is_demoted_to_user_team() {
 }
 
 #[test]
-fn welcome_team_is_seeded_and_idempotent() {
-    let (records, changed) = merge_teams(Vec::new(), "2026-07-01T00:00:00Z");
+fn migration_pristine_welcome_team_is_purged() {
+    let mut pristine = team("builtin-team:welcome", "Welcome Team");
+    pristine.description =
+        Some("A friendly starter trio ready to help you plan, create, and ship.".to_string());
+    pristine.persona_ids = vec![
+        "builtin:fizz".to_string(),
+        "builtin:honey".to_string(),
+        "builtin:bumble".to_string(),
+    ];
+    pristine.is_builtin = true;
+
+    let (records, changed) = merge_teams(vec![pristine], "2026-07-30T00:00:00Z");
 
     assert!(changed);
-    assert_eq!(records.len(), 1);
-    let welcome = &records[0];
-    assert_eq!(welcome.id, "builtin-team:welcome");
-    assert_eq!(welcome.name, "Welcome Team");
-    assert_eq!(
-        welcome.description.as_deref(),
-        Some("A friendly starter trio ready to help you plan, create, and ship.")
-    );
-    assert_eq!(
-        welcome.persona_ids,
-        vec![
-            "builtin:fizz".to_string(),
-            "builtin:honey".to_string(),
-            "builtin:bumble".to_string(),
-        ]
-    );
-    assert!(welcome.is_builtin);
-
-    let expected = serde_json::to_value(&records).unwrap();
-    let (records_after_second_merge, changed) = merge_teams(records, "2026-07-02T00:00:00Z");
-    assert!(!changed);
-    assert_eq!(
-        serde_json::to_value(records_after_second_merge).unwrap(),
-        expected
-    );
+    assert!(!records.iter().any(|team| team.id == "builtin-team:welcome"));
 }
 
 #[test]
-fn welcome_team_seed_does_not_overwrite_customization() {
-    let (mut records, _) = merge_teams(Vec::new(), "2026-07-01T00:00:00Z");
-    let welcome = records
-        .iter_mut()
-        .find(|team| team.id == "builtin-team:welcome")
-        .expect("welcome team should be seeded");
-    welcome.name = "My Welcome Team".to_string();
-    welcome.description = Some("My customized starter team.".to_string());
-    welcome.persona_ids = vec!["builtin:honey".to_string()];
+fn migration_customized_welcome_team_becomes_deletable_user_team() {
+    let mut customized = team("builtin-team:welcome", "My Welcome Team");
+    customized.description =
+        Some("A friendly starter trio ready to help you plan, create, and ship.".to_string());
+    customized.persona_ids = vec!["builtin:fizz".to_string()];
+    customized.is_builtin = true;
 
-    let (records, changed) = merge_teams(records, "2026-07-02T00:00:00Z");
+    let (records, changed) = merge_teams(vec![customized], "2026-07-30T00:00:00Z");
 
-    assert!(!changed);
-    let welcome = records
+    assert!(changed);
+    let retained = records
         .iter()
         .find(|team| team.id == "builtin-team:welcome")
-        .expect("customized welcome team should be preserved");
-    assert_eq!(welcome.name, "My Welcome Team");
-    assert_eq!(
-        welcome.description.as_deref(),
-        Some("My customized starter team.")
-    );
-    assert_eq!(welcome.persona_ids, vec!["builtin:honey".to_string()]);
-    assert!(welcome.is_builtin);
+        .expect("customized team should be retained");
+    assert!(!retained.is_builtin);
+    assert!(validate_team_deletion(retained).is_ok());
 }
 
 // ── load_teams_readonly tests ──────────────────────────────────────────
@@ -389,9 +367,8 @@ fn load_teams_readonly_absent_file_performs_no_write() {
 
     let records = load_teams_readonly(&path).unwrap();
 
-    // Returns the merged built-in list without persisting it.
-    assert_eq!(records.len(), 1);
-    assert_eq!(records[0].id, "builtin-team:welcome");
+    // This fork seeds no teams and still performs no write.
+    assert!(records.is_empty());
 
     // The file must still NOT exist — no write-on-load side effect.
     assert!(

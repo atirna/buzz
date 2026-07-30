@@ -262,9 +262,6 @@ export function AgentsView() {
               onDuplicatePersona={personas.openDuplicate}
               onEditPersona={personas.openEdit}
               onSharePersona={personas.openShare}
-              onDeactivatePersona={(persona) => {
-                void personas.handleSetActive(persona, false, "library");
-              }}
               onDeletePersona={personas.openDelete}
               onImportSnapshotFile={(fileBytes, fileName) => {
                 void personas.handleImportSnapshotFile(fileBytes, fileName);
@@ -399,6 +396,11 @@ export function AgentsView() {
           instanceCount={
             (agents.managedAgents ?? []).filter(
               (a) => a.personaId === personas.personaToDelete?.id,
+            ).length
+          }
+          teamCount={
+            teamActions.teams.filter((team) =>
+              team.personaIds.includes(personas.personaToDelete?.id ?? ""),
             ).length
           }
           onConfirm={(persona) => {

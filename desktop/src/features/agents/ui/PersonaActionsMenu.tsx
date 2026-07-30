@@ -23,7 +23,6 @@ export function PersonaActionsMenu({
   onDuplicate,
   onEdit,
   onShare,
-  onDeactivate,
   onDelete,
 }: {
   isActionPending: boolean;
@@ -37,7 +36,6 @@ export function PersonaActionsMenu({
     persona: AgentPersona,
     linkedAgent: ManagedAgent | undefined,
   ) => void;
-  onDeactivate: (persona: AgentPersona) => void;
   onDelete: (persona: AgentPersona) => void;
 }) {
   const disabled = isActionPending || isPending;
@@ -88,17 +86,10 @@ export function PersonaActionsMenu({
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
             disabled={disabled}
-            onClick={() => {
-              if (persona.isBuiltIn) {
-                onDeactivate(persona);
-                return;
-              }
-
-              onDelete(persona);
-            }}
+            onClick={() => onDelete(persona)}
           >
             <Trash2 className="h-4 w-4" />
-            Delete
+            {persona.isBuiltIn ? "Remove" : "Delete"}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

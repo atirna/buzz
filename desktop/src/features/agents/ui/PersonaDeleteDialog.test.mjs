@@ -32,3 +32,15 @@ test("no instances → no archival claim (nothing is archived)", () => {
 test("null persona keeps the generic fallback", () => {
   assert.equal(personaDeleteDescription(null, 2), "Delete this agent.");
 });
+
+test("built-in removal explains instance and team cleanup", () => {
+  const copy = personaDeleteDescription(
+    { displayName: "Fizz", isBuiltIn: true },
+    2,
+    1,
+  );
+
+  assert.match(copy, /^Remove Fizz from My Agents\./);
+  assert.match(copy, /deletes 2 agent instances/);
+  assert.match(copy, /removes this agent from 1 team/);
+});

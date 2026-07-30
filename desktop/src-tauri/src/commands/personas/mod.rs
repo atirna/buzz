@@ -4,9 +4,9 @@ use crate::{
     app_state::AppState,
     managed_agents::{
         current_instance_id, delete_agent_key, load_managed_agents, load_personas, load_teams,
-        save_managed_agents, save_personas, stop_managed_agent_process,
+        save_managed_agents, save_personas, save_teams, stop_managed_agent_process,
         sync_managed_agent_processes, try_regenerate_nest, validate_persona_activation_change,
-        validate_persona_deletion, AgentDefinition, ManagedAgentRecord,
+        validate_persona_deletion, AgentDefinition, ManagedAgentRecord, TeamRecord,
     },
     util::now_iso,
 };
@@ -109,6 +109,25 @@ fn commit_cascade_agents(
     save(agents)
 }
 
+/// Remove a definition from every ordinary team as part of the same confirmed
+/// delete action. Returns the number of changed teams for persistence/feedback.
+fn remove_persona_from_teams(
+    teams: &mut [TeamRecord],
+    persona_id: &str,
+    updated_at: &str,
+) -> usize {
+    let mut changed = 0;
+    for team in teams {
+        let previous_len = team.persona_ids.len();
+        team.persona_ids.retain(|id| id != persona_id);
+        if team.persona_ids.len() != previous_len {
+            team.updated_at = updated_at.to_string();
+            changed += 1;
+        }
+    }
+    changed
+}
+
 #[tauri::command]
 pub async fn delete_persona(id: String, app: AppHandle) -> Result<(), String> {
     use tauri::Manager;
@@ -129,17 +148,20 @@ pub async fn delete_persona(id: String, app: AppHandle) -> Result<(), String> {
                 .iter()
                 .find(|record| record.id == id)
                 .ok_or_else(|| format!("persona {id} not found"))?;
-            let referenced_by_team = load_teams(&app)?.iter().any(|team| {
-                team.persona_ids
-                    .iter()
-                    .any(|persona_id| persona_id == id.as_str())
-            });
-            validate_persona_deletion(persona, referenced_by_team)?;
-            // Capture the coordinate before the record might leave the list. Only
-            // reached for non-builtin, non-team personas (both rejected above),
-            // so every deleted persona here is one this owner published.
+            validate_persona_deletion(persona)?;
+            let is_builtin = persona.is_builtin;
+            // Built-ins can be edited locally, and edits are retained under the
+            // owner's relay coordinate. Tombstone the coordinate for every
+            // removed definition so an edited built-in cannot reappear later.
             let d_tag = crate::managed_agents::persona_events::persona_d_tag(persona);
 
+            // A persona referenced by ordinary teams is removed from those teams
+            // as part of the same confirmed action. Team-owned pack personas still
+            // fail validation above because deleting those individually would
+            // leave their backing pack inconsistent.
+            let mut teams = load_teams(&app)?;
+            let now = now_iso();
+            let teams_changed = remove_persona_from_teams(&mut teams, &id, &now) > 0;
             // ── Phase 1: Stage ─────────────────────────────────────────────
             //
             // Load agents, sync process state, and build the cascade set. Lock
@@ -214,20 +236,34 @@ pub async fn delete_persona(id: String, app: AppHandle) -> Result<(), String> {
             // deletion or tombstone occurs.
             //
             // Failure semantics:
-            //   agent save fails   → nothing destroyed; full cascade retries cleanly
-            //   persona save fails → cascade agents gone, persona survives; a retry
-            //                        finds an empty cascade and proceeds cleanly
+            //   team save fails    → nothing changed; the full action retries cleanly
+            //   agent save fails   → memberships may already be removed; the agent
+            //                        cascade and persona both retry cleanly
+            //   persona save fails → memberships and cascade agents may be gone;
+            //                        the surviving persona retries cleanly
             // Keys and tombstones are enqueued only after their records leave disk.
+            if teams_changed {
+                save_teams(&app, &teams)?;
+            }
             if !cascade.is_empty() {
                 commit_cascade_agents(&mut agents, &cascade, |recs| {
                     save_managed_agents(&app, recs)
                 })?;
             }
 
-            let original_len = personas.len();
-            personas.retain(|record| record.id != id);
-            if personas.len() == original_len {
-                return Err(format!("persona {id} not found"));
+            if is_builtin {
+                let persona = personas
+                    .iter_mut()
+                    .find(|record| record.id == id)
+                    .ok_or_else(|| format!("persona {id} not found"))?;
+                persona.is_active = false;
+                persona.updated_at = now;
+            } else {
+                let original_len = personas.len();
+                personas.retain(|record| record.id != id);
+                if personas.len() == original_len {
+                    return Err(format!("persona {id} not found"));
+                }
             }
             save_personas(&app, &personas)?;
 

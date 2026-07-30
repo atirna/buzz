@@ -238,32 +238,38 @@ fn validate_persona_activation_change_allows_safe_builtin_updates() {
 }
 
 #[test]
-fn validate_persona_deletion_rejects_builtins() {
+fn validate_persona_deletion_allows_builtins() {
     let mut persona = custom_persona("builtin:fizz", "Fizz");
     persona.is_builtin = true;
 
-    let err = validate_persona_deletion(&persona, false).unwrap_err();
-
-    assert_eq!(err, "Built-in agents cannot be deleted.");
+    assert!(validate_persona_deletion(&persona).is_ok());
 }
 
 #[test]
-fn validate_persona_deletion_rejects_team_references() {
+fn validate_persona_deletion_allows_regular_team_memberships() {
     let persona = custom_persona("custom:alpha", "Alpha");
 
-    let err = validate_persona_deletion(&persona, true).unwrap_err();
-
-    assert_eq!(
-        err,
-        "Alpha is still referenced by a team. Remove it from those teams first."
-    );
+    assert!(validate_persona_deletion(&persona).is_ok());
 }
 
 #[test]
 fn validate_persona_deletion_allows_safe_custom_personas() {
     let persona = custom_persona("custom:alpha", "Alpha");
 
-    assert!(validate_persona_deletion(&persona, false).is_ok());
+    assert!(validate_persona_deletion(&persona).is_ok());
+}
+
+#[test]
+fn validate_persona_deletion_still_requires_team_owned_agents_to_be_removed_with_the_team() {
+    let mut persona = custom_persona("custom:alpha", "Alpha");
+    persona.source_team = Some("pack-team".to_string());
+
+    let err = validate_persona_deletion(&persona).unwrap_err();
+
+    assert_eq!(
+        err,
+        "Alpha belongs to a team. Delete the team to remove all team agents together."
+    );
 }
 
 // ── migrate_retired_personas ──────────────────────────────────────────────────

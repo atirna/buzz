@@ -16,6 +16,8 @@ type PersonaDeleteDialogProps = {
   persona: AgentPersona | null;
   /** Number of managed-agent instances backed by this persona. Omit or pass 0 to suppress the instance-count sentence. */
   instanceCount?: number;
+  /** Number of teams that will have this persona removed. */
+  teamCount?: number;
   onConfirm: (persona: AgentPersona) => void;
   onOpenChange: (open: boolean) => void;
 };
@@ -30,24 +32,37 @@ type PersonaDeleteDialogProps = {
 export function personaDeleteDescription(
   persona: AgentPersona | null,
   instanceCount: number,
+  teamCount = 0,
 ): string {
   if (!persona) {
     return "Delete this agent.";
   }
-  if (instanceCount === 0) {
-    return `Delete ${persona.displayName}.`;
+  const action = persona.isBuiltIn
+    ? `Remove ${persona.displayName} from My Agents.`
+    : `Delete ${persona.displayName}.`;
+  const details: string[] = [];
+  if (instanceCount > 0) {
+    details.push(
+      instanceCount === 1
+        ? "Also deletes 1 agent instance and archives its identity on the relay."
+        : `Also deletes ${instanceCount} agent instances and archives their identities on the relay.`,
+    );
   }
-  const cascade =
-    instanceCount === 1
-      ? "Also deletes 1 agent instance and archives its identity on the relay, so it no longer appears in member lists or mention suggestions."
-      : `Also deletes ${instanceCount} agent instances and archives their identities on the relay, so they no longer appear in member lists or mention suggestions.`;
-  return `Delete ${persona.displayName}. ${cascade}`;
+  if (teamCount > 0) {
+    details.push(
+      teamCount === 1
+        ? "Also removes this agent from 1 team."
+        : `Also removes this agent from ${teamCount} teams.`,
+    );
+  }
+  return [action, ...details].join(" ");
 }
 
 export function PersonaDeleteDialog({
   open,
   persona,
   instanceCount = 0,
+  teamCount = 0,
   onConfirm,
   onOpenChange,
 }: PersonaDeleteDialogProps) {
@@ -55,9 +70,11 @@ export function PersonaDeleteDialog({
     <AlertDialog onOpenChange={onOpenChange} open={open}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete agent?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {persona?.isBuiltIn ? "Remove agent?" : "Delete agent?"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {personaDeleteDescription(persona, instanceCount)}
+            {personaDeleteDescription(persona, instanceCount, teamCount)}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -76,7 +93,7 @@ export function PersonaDeleteDialog({
               type="button"
               variant="destructive"
             >
-              Delete
+              {persona?.isBuiltIn ? "Remove" : "Delete"}
             </Button>
           </AlertDialogAction>
         </AlertDialogFooter>

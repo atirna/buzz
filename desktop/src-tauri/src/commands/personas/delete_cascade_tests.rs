@@ -6,8 +6,11 @@
 //! helper that identifies the agents to cascade-delete, using plain
 //! in-memory data structures (no `AppHandle` required).
 
-use super::{collect_cascade_pubkeys, collect_remote_deployed, commit_cascade_agents};
-use crate::managed_agents::{BackendKind, ManagedAgentRecord, RespondTo};
+use super::{
+    collect_cascade_pubkeys, collect_remote_deployed, commit_cascade_agents,
+    remove_persona_from_teams,
+};
+use crate::managed_agents::{BackendKind, ManagedAgentRecord, RespondTo, TeamRecord};
 use std::collections::BTreeMap;
 use std::collections::HashSet;
 
@@ -201,4 +204,36 @@ fn remote_deployed_cascade_target_blocks_delete() {
         vec!["Deployed Agent".to_string()],
         "only the deployed provider agent blocks the cascade"
     );
+}
+
+#[test]
+fn persona_delete_removes_memberships_without_deleting_teams() {
+    let make_team = |id: &str, persona_ids: &[&str]| TeamRecord {
+        id: id.to_string(),
+        name: id.to_string(),
+        description: None,
+        instructions: None,
+        persona_ids: persona_ids.iter().map(|id| (*id).to_string()).collect(),
+        is_builtin: false,
+        source_dir: None,
+        is_symlink: false,
+        symlink_target: None,
+        version: None,
+        created_at: "old".to_string(),
+        updated_at: "old".to_string(),
+    };
+    let mut teams = vec![
+        make_team("one", &[PERSONA_ID, "custom:keep"]),
+        make_team("two", &[PERSONA_ID]),
+        make_team("unrelated", &["custom:keep"]),
+    ];
+
+    let changed = remove_persona_from_teams(&mut teams, PERSONA_ID, "new");
+
+    assert_eq!(changed, 2);
+    assert_eq!(teams[0].persona_ids, vec!["custom:keep"]);
+    assert!(teams[1].persona_ids.is_empty());
+    assert_eq!(teams[2].persona_ids, vec!["custom:keep"]);
+    assert_eq!(teams[0].updated_at, "new");
+    assert_eq!(teams[2].updated_at, "old");
 }

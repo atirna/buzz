@@ -288,7 +288,11 @@ export function usePersonaActions() {
     clearFeedback("library");
     try {
       await deletePersonaMutation.mutateAsync(persona.id);
-      setPersonaNoticeMessage(`Deleted ${persona.displayName}.`);
+      setPersonaNoticeMessage(
+        persona.isBuiltIn
+          ? `Removed ${persona.displayName} from My Agents.`
+          : `Deleted ${persona.displayName}.`,
+      );
       setPersonaToDelete(null);
     } catch (error) {
       setPersonaErrorMessage(

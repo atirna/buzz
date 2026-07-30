@@ -273,24 +273,10 @@ pub fn ensure_persona_ids_are_active(
     Ok(())
 }
 
-pub fn validate_persona_deletion(
-    persona: &AgentDefinition,
-    referenced_by_team: bool,
-) -> Result<(), String> {
-    if persona.is_builtin {
-        return Err("Built-in agents cannot be deleted.".to_string());
-    }
-
+pub fn validate_persona_deletion(persona: &AgentDefinition) -> Result<(), String> {
     if persona.source_team.is_some() {
         return Err(format!(
             "{} belongs to a team. Delete the team to remove all team agents together.",
-            persona.display_name
-        ));
-    }
-
-    if referenced_by_team {
-        return Err(format!(
-            "{} is still referenced by a team. Remove it from those teams first.",
             persona.display_name
         ));
     }

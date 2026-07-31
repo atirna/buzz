@@ -7,6 +7,9 @@ fn dev_keyring_service(configured: Option<String>) -> String {
 }
 
 pub(crate) fn keyring_service() -> &'static str {
+    if let Some(service) = option_env!("BUZZ_DESKTOP_BUILD_KEYRING_SERVICE") {
+        return service;
+    }
     if cfg!(debug_assertions) {
         static DEV_SERVICE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
         DEV_SERVICE
@@ -27,7 +30,15 @@ pub(super) fn migration_marker_name(service: &str, default_name: &str) -> String
 
 #[cfg(test)]
 mod tests {
-    use super::{dev_keyring_service, migration_marker_name};
+    use super::{dev_keyring_service, keyring_service, migration_marker_name};
+
+    #[test]
+    #[ignore]
+    fn compiled_service_matches_expected() {
+        let expected = std::env::var("BUZZ_TEST_EXPECTED_KEYRING_SERVICE")
+            .expect("compiled-service test requires an expected value");
+        assert_eq!(keyring_service(), expected);
+    }
 
     #[test]
     fn standalone_scope_must_remain_under_dev_service() {

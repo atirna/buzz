@@ -9,3 +9,11 @@ debug = "line-tables-only"
 # cmake_minimum_required < 3.5; audiopus_sys's vendored opus declares 3.1.
 # Same workaround CI uses. A value already set in the environment wins.
 CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+
+# This fork owns its local relay. Compile desktop builds to adopt that relay as
+# the first community automatically instead of forcing join/create onboarding.
+BUZZ_BUILD_AUTO_CONNECT_DEFAULT_RELAY = "1"
+
+# Keep release bundles on the same human/agent identities as this fork's dev
+# app; the bundle identifier and WebKit state are intentionally dev-scoped too.
+BUZZ_BUILD_KEYRING_SERVICE = "buzz-desktop-dev"
